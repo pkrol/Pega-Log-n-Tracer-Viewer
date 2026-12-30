@@ -1,0 +1,11 @@
+{
+  "name": "pega-log-n-tracer-viewer-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:py": "py -m unittest discover -s test -p test_*.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

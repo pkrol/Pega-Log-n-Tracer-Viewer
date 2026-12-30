@@ -1,0 +1,15 @@
+tmp/
+*.raw
+*.har
+.env
+cookies*
+__pycache__/
+.venv/
+dist/
+node_modules/
+test-results/
+playwright-report/
+
+# internal working notes (local only)
+PROMPT.md
+TASKS.md

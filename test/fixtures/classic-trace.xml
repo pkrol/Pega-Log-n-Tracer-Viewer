@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic classic Tracer "Save" file (fictional app Acme Claims) for tests. No client data. -->
+<tracelog>
+<TraceEvent sequence="1" eventType="Activity Begin" elapsed="0" name="OpenClaim" inskey="RULE-OBJ-ACTIVITY ACME-CLAIMS-WORK OPENCLAIM" keyname="OpenClaim" rsname="AcmeClaims" rsvers="01-01-01" stepMethod="" step="" stepStatus="Good">
+ <Sequence>1</Sequence><EventType>Activity Begin</EventType><StepNumber></StepNumber><StepMethod></StepMethod><mStepStatus>Good</mStepStatus><mStepStatusInfo></mStepStatusInfo><Elapsed>0</Elapsed>
+ <PrimaryPageName>pyWorkPage</PrimaryPageName><PrimaryPageClass>ACME-Claims-Work</PrimaryPageClass><ThreadName>STANDARD</ThreadName><RequestorID>HTEST0000000000000000000000000000A</RequestorID>
+ <ParameterPageContent><pagedata><ClaimID>C-1001</ClaimID></pagedata></ParameterPageContent>
+</TraceEvent>
+<TraceEvent sequence="2" eventType="Step Begin" elapsed="0" name="OpenClaim" inskey="RULE-OBJ-ACTIVITY ACME-CLAIMS-WORK OPENCLAIM" keyname="OpenClaim" rsname="AcmeClaims" rsvers="01-01-01" stepMethod="Property-Set" step="1" stepStatus="Good">
+ <Sequence>2</Sequence><EventType>Step Begin</EventType><StepNumber>1</StepNumber><StepMethod>Property-Set</StepMethod><mStepStatus>Good</mStepStatus><Elapsed>0</Elapsed>
+ <PrimaryPageName>pyWorkPage</PrimaryPageName><PrimaryPageClass>ACME-Claims-Work</PrimaryPageClass><ThreadName>STANDARD</ThreadName>
+</TraceEvent>
+<TraceEvent sequence="3" eventType="Step End" elapsed="12" name="OpenClaim" inskey="RULE-OBJ-ACTIVITY ACME-CLAIMS-WORK OPENCLAIM" keyname="OpenClaim" rsname="AcmeClaims" rsvers="01-01-01" stepMethod="Property-Set" step="1" stepStatus="FAIL">
+ <Sequence>3</Sequence><EventType>Step End</EventType><StepNumber>1</StepNumber><StepMethod>Property-Set</StepMethod><mStepStatus>FAIL</mStepStatus><mStepStatusInfo>Synthetic failure for tests</mStepStatusInfo><Elapsed>12</Elapsed>
+ <PrimaryPageName>pyWorkPage</PrimaryPageName><PrimaryPageClass>ACME-Claims-Work</PrimaryPageClass><ThreadName>STANDARD</ThreadName>
+ <PrimaryPageContent><pagedata><pxObjClass>ACME-Claims-Work</pxObjClass><Status>Open</Status></pagedata></PrimaryPageContent>
+</TraceEvent>
+<TraceEvent sequence="4" eventType="Activity End" elapsed="15" name="OpenClaim" inskey="RULE-OBJ-ACTIVITY ACME-CLAIMS-WORK OPENCLAIM" keyname="OpenClaim" rsname="AcmeClaims" rsvers="01-01-01" stepMethod="" step="" stepStatus="FAIL">
+ <Sequence>4</Sequence><EventType>Activity End</EventType><mStepStatus>FAIL</mStepStatus><Elapsed>15</Elapsed>
+ <PrimaryPageName>pyWorkPage</PrimaryPageName><PrimaryPageClass>ACME-Claims-Work</PrimaryPageClass><ThreadName>STANDARD</ThreadName>
+</TraceEvent>
+</tracelog>

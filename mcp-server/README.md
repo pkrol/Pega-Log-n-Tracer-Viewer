@@ -2,7 +2,7 @@
 
 Read-only Pega **Tracer**, **logs** and **Clipboard** as MCP tools, so an AI agent can run a rule (e.g. Infinity Authoring MCP
 `run-data-page`) and immediately see what happened inside Pega. Raw data goes to files; the model gets only short
-summaries made by the Python CLIs (`../src`).
+summaries made by the analysis modules in `lib/` (Node port of the Python CLIs in `../src`, same output, run in-process).
 
 ## Tools
 
@@ -20,16 +20,21 @@ summaries made by the Python CLIs (`../src`).
 | `clipboard_page` | one page, all values as `path = value` (name, embedded path, or DP with params `D_X[ID:"1"]`); `prop` regex |
 | `clipboard_search` | reads all pages (~3 s / 100 pages) and finds a value / property / page: `query`, `prop`, `value`, `pages`, `where` |
 | `clipboard_snapshot` / `clipboard_diff` | before / after a click or rule run: pages added / removed, values changed (`pzLoadTime` hidden by default) |
-| `pega_diag_status` | browser, tab, tracing state, saved files, snapshots |
+| `pega_diag_status` | browser, tab, tracing state, saved files, snapshots, settings file and settings in use |
+| `pega_diag_cleanup` | deletes the raw files (not masked) of this session, or `all` pega-diag files |
 
 ## Install
-Needs Node 18+, Python 3 with `../requirements.txt`, Edge or Chrome.
+Needs Node 20+ and Edge or Chrome. No Python.
 
 ```
 cd mcp-server
 npm install
-npm test            # offline: fake Pega (test/fake-pega.mjs), headless Edge
+npm test            # offline: unit + parity with the Python CLIs (skipped without Python) + fake Pega (test/fake-pega.mjs), headless Edge
 ```
+
+The same analysis on the command line (saved traces, logs, clipboard dumps):
+`node cli.mjs tracer --file trace.xml --count ruleset`, `node cli.mjs logs --log PegaRULES.log --by app`,
+`node cli.mjs clipboard --dump clip.json --find MOCK500` (options as in the Python CLIs).
 
 Copilot CLI, one command (or edit `~\.copilot\mcp-config.json` as below):
 
@@ -69,12 +74,24 @@ Claude Code: `claude mcp add pega-diag -e PEGA_URL=https://<host>/prweb/app/<app
 | `PEGA_DIAG_PROFILE` | `~/.pega-diag/profile` |
 | `PEGA_DIAG_OUT` | `~/.pega-diag/data` (traces, logs) |
 | `PEGA_DIAG_HEADLESS` | – (`1` = no window, only after the first login) |
-| `PEGA_DIAG_PYTHON` | `py` on Windows, else `python3` |
 | `PEGA_DIAG_MAX_CHARS` | `12000` per tool answer |
+| `PEGA_DIAG_MASK` | – extra regex on property / key names to mask |
+| `PEGA_DIAG_MASK_PAGES` | – extra regex on page names: all values masked |
+| `PEGA_DIAG_MASK_VALUES` | – extra regex on values / log text, each match becomes `***` |
+| `PEGA_DIAG_NO_UNMASK` | – (`1` = `unmask` is ignored) |
+| `PEGA_DIAG_CLEANUP` | – (`1` = delete the raw files of the session when the server stops) |
+| `PEGA_DIAG_CONFIG` | `~/.pega-diag/config.json` (settings file) |
+
+**Settings file (simpler than env):** `~/.pega-diag/config.json` - created empty at the first start, read at every call
+(no restart). Own mask lists (`mask.keys`, `mask.pages`, `mask.values`), `noUnmask`, `cleanupOnExit`, `maxAgeDays`.
+Example and table: root README, section "Data protection". The env variables above add to the file.
+Details: root README, section "Data protection".
 
 ## Safety
 Read-only. Attach without force (fails if another Tracer is attached), always detach (also on server exit),
-uses the operator's own Tracer and log rights. Traces and logs stay on the local disk.
+uses the operator's own Tracer and log rights. Traces and logs stay on the local disk (raw, not masked -
+`pega_diag_cleanup` or `PEGA_DIAG_CLEANUP=1` deletes them). Answers to the model are masked: secrets in log lines,
+Tracer page values and clipboard values (own lists via `PEGA_DIAG_MASK*`, `unmask` can be switched off).
 Clipboard: same requests as the Dev Studio Clipboard Viewer (no Edit / Execute Activity), own thread `!PTCLIP`,
 selection reset to the own requestor after every call, secrets masked unless `unmask`. Constellation (DX API) case
 pages are not kept on the clipboard after a request - use `tracer_attach` with `values` for them.

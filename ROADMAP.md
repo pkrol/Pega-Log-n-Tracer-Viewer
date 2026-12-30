@@ -98,7 +98,7 @@ Layers (same pattern as Tracer and logs):
 | `browser/pega-clipboard.js` -> `window.CB` (built: `requestors`, `threads`, `pages`, `page`, `dump`, `reset`) | `select(req, thread)`, `tree()` (all levels, label + class + internal DP name + params), `page(name, 'JSON'|'XML')`, `dump(filter)` (parallel, max N pages / MB), `reset()` (back to own requestor, always in `finally`) | DONE 2026-12-23, live on lab |
 | `src/pega_clipboard` CLI | flatten to `path = value` lines (`.pxResults(3).Name`), `--find REGEX` on page / property / value, `--page`, `--prop`, `--class`, `--level thread|requestor|node`, `--diff A B`, `--format lines|md|json`, secret masking | DONE (`--find/--prop/--value/--page/--pages/--where/--diff/--unmask`), 6 unit tests |
 | MCP tools in `pega-diag` | see table below | DONE (5 tools; offline test passes; live run needs a Copilot CLI restart) |
-| Clipboard Lens (bookmarklet + Dev Studio footer icon in `PegaLogNTracerViewer`) | floating window like PLV: one search box over ALL pages (names, properties, values; regex, NOT), results as `page.path = value` with jump to the page, page tree with filter, JSON view with collapse, "Snapshot" + "Diff" (green new, red removed, yellow changed), copy path, pop-out `⧉`, requestor picker (BROWSER first) | DONE bookmarklet + launcher entry + e2e test, live on lab; footer icon live in ruleset 01-01-02; pop-out `⧉` / dock `⇲` + drag fix (window followed the mouse after release, reported on macOS Edge) in v1.1.2 |
+| Clipboard Lens (bookmarklet + Dev Studio footer icon in `PegaLogNTracerViewer`) | floating window like PLV: one search box over ALL pages (names, properties, values; regex, NOT), results as `page.path = value` with jump to the page, page tree with filter, JSON view with collapse, "Snapshot" + "Diff" (green new, red removed, yellow changed), copy path, pop-out `⧉`, requestor picker (BROWSER first) | DONE bookmarklet + launcher entry + e2e test, live on lab; footer icon live in ruleset 01-01-02; pop-out `⧉` / dock `⇲` + drag fix (window followed the mouse after release, reported on macOS Edge) 2026-12-30 - not yet in a ruleset version |
 | Agent skill (internal, not published) | section "Clipboard" + typical questions -> tool | DONE |
 
 MCP tools (all read-only, full data to a file in `~/.pega-diag/data`, short summary to the model):
@@ -182,3 +182,20 @@ Open (to do):
 - Multi-node clusters: only the node of the current session is visible.
 - DP Load End has no elapsed time in our data, so the self time of a step can include DP time.
 - Big production logs: Live re-reads the whole file; client security policy may forbid bookmarklets.
+
+## 6. Next (v1.2) - plan from 2026-12-30
+
+Public since 2026-12-30 (clean copy of this repo, Release v1.1.0 and v1.1.1). Order of work:
+
+| # | Task | Done when |
+|---|---|---|
+| 1 | **Node.js only for the MCP server**: port the 3 analysis CLIs (`pega_tracer`, `pega_logs`, `pega_clipboard`) from Python to JavaScript, call them in-process from `server.mjs` | DONE 2026-12-30: `mcp-server/lib/*.mjs` + `cli.mjs`; parity test (35 synthetic cases, byte-equal to Python; also checked on real local traces / logs / dumps, 22/22) |
+| 2 | **Masking**: configurable mask list (`PEGA_DIAG_MASK` regex), switch that turns off `unmask` (`PEGA_DIAG_NO_UNMASK=1`), masking for log lines and Tracer page values, option to delete raw files after a session | DONE 2026-12-30: `lib/mask.mjs` = `src/pega_mask.py`; env `PEGA_DIAG_MASK` / `_MASK_PAGES` / `_MASK_VALUES` / `_NO_UNMASK` / `_CLEANUP`, tool `pega_diag_cleanup`, `--unmask` in all CLIs; tests with synthetic secrets (`test/fixtures/secrets.log`, `trace-secrets.json`), README "Data protection". In-browser viewers unchanged. Forum feedback (nonstandard names, retention) -> settings file `~/.pega-diag/config.json` (mask lists, `noUnmask`, `cleanupOnExit`, `maxAgeDays`), tests with custom names (`test/fixtures/custom-*`) |
+| 3 | **Component 01-01-03** (internal, Pega 25.1 only): Text Files with the v1.1.1 Tracer Lens fix and Clipboard Lens, new ruleset version, export as component | zip imported on a clean 25.1 lab, three footer icons work; shared internally (not on public GitHub: it contains a copy of a Pega file) |
+| 4 | **Clean ruleset without the Pega file override**: only our Text Files + a one-bookmark launcher that loads the tools from the ruleset | can be published; works on 24.x / 25.1 / '26 |
+| 5 | Release flow: dev -> public as one clean commit, leak scan, all tests, new Release, update the forum topic | checklist below is green |
+| 6 | Optional: GitHub Pages for the offline demo (one-click link) | demo opens from a link |
+
+Release checklist (public copy): `git archive HEAD` -> public clone; scan for lab / app / person / client names and
+tokens; `npm test` (root and `mcp-server`), `npm run test:py`, `cd prototype; py build.py` gives no diff; new tools zip;
+`gh release create`; links return 200 without login.

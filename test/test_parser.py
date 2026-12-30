@@ -1,4 +1,5 @@
 ﻿import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -6,6 +7,8 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+# Tests never read the real settings file of the user.
+os.environ["PEGA_DIAG_CONFIG"] = str(ROOT / "test" / "fixtures" / "no-such-config.json")
 
 from pega_tracer.parser import parse_events  # noqa: E402
 

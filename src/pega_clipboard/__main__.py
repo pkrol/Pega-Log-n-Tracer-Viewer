@@ -8,6 +8,9 @@ import json
 import re
 import sys
 
+from pega_mask import Masker
+
+from . import parser
 from .parser import cut, diff, find, lines, load, page_table, summary, where
 
 
@@ -28,6 +31,8 @@ def main(argv=None):
     ap.add_argument("--max", type=int, default=200, help="Max output lines (default 200)")
     ap.add_argument("--format", choices=("md", "json"), default="md")
     a = ap.parse_args(argv)
+    parser.M = Masker()
+    a.unmask = parser.M.allow_unmask(a.unmask)
     rx = lambda s: re.compile(s, re.I) if s else None
 
     meta, pages = load(a.dump)

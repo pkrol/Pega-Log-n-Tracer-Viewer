@@ -2,17 +2,21 @@
 // pega-diag MCP server: read-only Pega Tracer, logs and Clipboard for AI agents.
 // It drives a logged-in Pega browser tab (own Edge profile, or an existing browser over CDP), injects
 // browser/remote-tracer.js (PT), browser/pega-logs.js (LV) and browser/pega-clipboard.js (CB), saves raw data to files
-// and returns only short summaries made by the Python CLIs (src/pega_tracer, src/pega_logs, src/pega_clipboard).
+// and returns only short summaries made by the analysis modules in lib/ (tracer, logs, clipboard; in-process, Node only).
 // Nothing is changed in Pega.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { chromium } from 'playwright-core';
+import * as tracerCli from './lib/tracer.mjs';
+import * as logsCli from './lib/logs.mjs';
+import * as clipboardCli from './lib/clipboard.mjs';
+import { runCli } from './lib/common.mjs';
+import { CONFIG_TEMPLATE, Masker, configPath, loadConfig } from './lib/mask.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -24,8 +28,6 @@ const CFG = {
   profile: env.PEGA_DIAG_PROFILE || path.join(os.homedir(), '.pega-diag', 'profile'),
   out: env.PEGA_DIAG_OUT || path.join(os.homedir(), '.pega-diag', 'data'),
   js: env.PEGA_DIAG_JS || path.join(REPO, 'browser'),
-  pySrc: env.PEGA_DIAG_PY_SRC || path.join(REPO, 'src'),
-  python: env.PEGA_DIAG_PYTHON || (process.platform === 'win32' ? 'py' : 'python3'),
   maxChars: +(env.PEGA_DIAG_MAX_CHARS || 12000),
 };
 fs.mkdirSync(CFG.out, { recursive: true });
@@ -85,11 +87,39 @@ async function ready(p, ms = 45000) {
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 const cut = s => (s.length > CFG.maxChars ? s.slice(0, CFG.maxChars) + `\n… (cut at ${CFG.maxChars} chars, narrow the query)` : s);
 const text = s => ({ content: [{ type: 'text', text: cut(String(s)) }] });
-function py(module, args) {
-  const r = spawnSync(CFG.python, ['-m', module, ...args], { cwd: CFG.pySrc, encoding: 'utf8', env: { ...env, PYTHONIOENCODING: 'utf-8' }, maxBuffer: 64 << 20 });
-  if (r.error) throw new Error(`Cannot run ${CFG.python}: ${r.error.message}`);
-  return (r.stdout || '') + (r.status ? `\n[exit ${r.status}] ${r.stderr || ''}` : '');
+// Analysis in-process; same arguments and output as the Python CLIs in ../src (kept for the skill / live CDP mode).
+const CLI = { pega_tracer: tracerCli.main, pega_logs: logsCli.main, pega_clipboard: clipboardCli.main };
+const py = (module, args) => runCli(CLI[module], args);
+// Settings: ~/.pega-diag/config.json (created from CONFIG_TEMPLATE if missing) + env PEGA_DIAG_MASK*, PEGA_DIAG_NO_UNMASK,
+// PEGA_DIAG_CLEANUP. Read again at every call, so a change in the file works without a restart.
+try { if (!fs.existsSync(configPath())) { fs.mkdirSync(path.dirname(configPath()), { recursive: true }); fs.writeFileSync(configPath(), JSON.stringify(CONFIG_TEMPLATE, null, 2) + '\n'); } } catch (e) { /* read-only home */ }
+const settings = () => { try { return loadConfig(); } catch (e) { return { error: e.message }; } };
+const unmaskNote = u => { if (!u) return ''; let m; try { m = new Masker(); } catch (e) { return ''; } return m.allowUnmask(u) ? '' : '\n\n(unmask ignored: noUnmask in the settings file or PEGA_DIAG_NO_UNMASK=1)'; };
+const cleanupOnExit = () => env.PEGA_DIAG_CLEANUP === '1' || settings().cleanupOnExit === true;
+// Raw files are NOT masked. FILES = written in this session; deleted by pega_diag_cleanup, on exit (cleanupOnExit) or
+// at start when older than maxAgeDays.
+const FILES = new Set();
+const writeRaw = (f, data) => { fs.writeFileSync(f, JSON.stringify(data)); FILES.add(f); return f; };
+const RAW_NAME = /^(trace|log|clip)-.*\.json$|^\.pega_logs_state\.json$/;
+function cleanup(all) {
+  const list = all ? fs.readdirSync(CFG.out).filter(n => RAW_NAME.test(n)).map(n => path.join(CFG.out, n)) : [...FILES, path.join(CFG.out, '.pega_logs_state.json')];
+  let n = 0;
+  for (const f of list) { try { fs.unlinkSync(f); n++; } catch (e) { /* already gone */ } FILES.delete(f); }
+  return n;
 }
+function cleanupOld() {
+  const days = +settings().maxAgeDays;
+  if (!(days > 0)) return 0;
+  const limit = Date.now() - days * 864e5;
+  let n = 0;
+  for (const name of fs.readdirSync(CFG.out)) {
+    if (!RAW_NAME.test(name)) continue;
+    const f = path.join(CFG.out, name);
+    try { if (fs.statSync(f).mtimeMs < limit) { fs.unlinkSync(f); n++; } } catch (e) { /* gone or locked */ }
+  }
+  return n;
+}
+const OLD_DELETED = cleanupOld();
 const flag = (a, k, v) => { if (v !== undefined && v !== null && v !== '' && v !== false) a.push(k, ...(v === true ? [] : [String(v)])); };
 
 // ---------- state ----------
@@ -164,15 +194,14 @@ server.registerTool('tracer_poll', {
 
 server.registerTool('tracer_detach', {
   description: 'Stop tracing, ALWAYS detach, save all events to a JSON file and return a short summary (call chain, errors, slowest). Ask more questions later with tracer_query.',
-  inputSchema: { format: z.enum(['md', 'lines']).optional() },
-}, async ({ format }) => {
+  inputSchema: { format: z.enum(['md', 'lines']).optional(), unmask: z.boolean().optional().describe('Show secrets. Only when the user asks') },
+}, async ({ format, unmask }) => {
   if (!T.id && !T.rows.length) return text('not tracing');
   const p = await pegaPage();
   await stopTrace(p);
-  T.file = path.join(CFG.out, `trace-${stamp()}.json`);
-  fs.writeFileSync(T.file, JSON.stringify(T.rows));
+  T.file = writeRaw(path.join(CFG.out, `trace-${stamp()}.json`), T.rows);
   T.last = T.file;
-  return text(`DETACHED. ${T.rows.length} events -> ${T.file}\n\n` + py('pega_tracer', ['--rows', T.file, '--format', format || 'md']));
+  return text(`DETACHED. ${T.rows.length} events -> ${T.file}\n\n` + py('pega_tracer', ['--rows', T.file, '--format', format || 'md', ...(unmask ? ['--unmask'] : [])]) + unmaskNote(unmask));
 });
 
 server.registerTool('tracer_query', {
@@ -183,15 +212,15 @@ server.registerTool('tracer_query', {
     rule: z.string().optional(), text: z.string().optional(), status: z.string().optional().describe('e.g. FAIL,WARN'),
     minMs: z.number().optional(), prop: z.string().optional().describe('Property regex: timeline of its values (needs values)'),
     count: z.string().optional().describe('Aggregate by: rule, ruleset, type, ...'),
-    format: z.enum(['md', 'lines', 'json']).optional(),
+    format: z.enum(['md', 'lines', 'json']).optional(), unmask: z.boolean().optional().describe('Show secrets. Only when the user asks'),
   },
 }, async (a) => {
   const f = a.file || T.last;
   if (!f) return text('No trace yet. Use tracer_attach / tracer_detach, or pass file.');
   const args = [/\.xml$/i.test(f) ? '--file' : '--rows', f];
   flag(args, '--type', a.type); flag(args, '--rule', a.rule); flag(args, '--text', a.text); flag(args, '--status', a.status);
-  flag(args, '--min-ms', a.minMs); flag(args, '--prop', a.prop); flag(args, '--count', a.count); flag(args, '--format', a.format || 'md');
-  return text(py('pega_tracer', args));
+  flag(args, '--min-ms', a.minMs); flag(args, '--prop', a.prop); flag(args, '--count', a.count); flag(args, '--format', a.format || 'md'); flag(args, '--unmask', a.unmask);
+  return text(py('pega_tracer', args) + unmaskNote(a.unmask));
 });
 
 server.registerTool('logs_fetch', {
@@ -199,16 +228,16 @@ server.registerTool('logs_fetch', {
   inputSchema: {
     type: z.string().optional().describe('PEGA (default), ALERT, ALERTSECURITY, SECURITYEVENT, DATAFLOW, ...'),
     filter: z.string().optional().describe('Server-side text filter (faster for big logs)'),
-    lines: z.number().optional(),
+    lines: z.number().optional(), unmask: z.boolean().optional().describe('Show secrets. Only when the user asks'),
   },
-}, async ({ type, filter, lines }) => {
+}, async ({ type, filter, lines, unmask }) => {
   const p = await pegaPage(); await inject(p, 'pega-logs.js', 'LV');
   const t = (type || 'PEGA').toUpperCase();
   const r = await p.evaluate(o => window.LV.get(o), { type: t, filter, lines });
   const f = path.join(CFG.out, `log-${t}-${stamp()}.json`);
-  fs.writeFileSync(f, JSON.stringify(r));
+  writeRaw(f, r);
   LOGS[t] = f;
-  return text(`${t}: ${r.bytes} bytes in ${r.ms} ms -> ${f}\n\n` + py('pega_logs', ['--log', f, '--level', 'ERROR|WARN', '--top', '10', '--format', 'md']));
+  return text(`${t}: ${r.bytes} bytes in ${r.ms} ms -> ${f}\n\n` + py('pega_logs', ['--log', f, '--level', 'ERROR|WARN', '--top', '10', '--format', 'md', ...(unmask ? ['--unmask'] : [])]) + unmaskNote(unmask));
 });
 
 server.registerTool('logs_search', {
@@ -218,7 +247,7 @@ server.registerTool('logs_search', {
     level: z.string().optional(), cat: z.string().optional(), text: z.string().optional(), user: z.string().optional(),
     requestor: z.string().optional(), app: z.string().optional(), since: z.string().optional().describe("'15m', '2h', 'HH:MM'"),
     until: z.string().optional(), onlyNew: z.boolean().optional(), by: z.string().optional().describe('app, cat, user, thread'),
-    count: z.string().optional(), rows: z.number().optional(), stack: z.number().optional(), top: z.number().optional(),
+    count: z.string().optional(), rows: z.number().optional(), stack: z.number().optional(), top: z.number().optional(), unmask: z.boolean().optional().describe('Show secrets. Only when the user asks'),
   },
 }, async (a) => {
   const f = a.file || LOGS[(a.type || 'PEGA').toUpperCase()];
@@ -226,8 +255,8 @@ server.registerTool('logs_search', {
   const args = ['--log', f, '--format', 'md'];
   for (const [k, v] of Object.entries({ level: a.level, cat: a.cat, text: a.text, user: a.user, requestor: a.requestor, app: a.app,
     since: a.since, until: a.until, by: a.by, count: a.count, rows: a.rows, stack: a.stack, top: a.top })) flag(args, '--' + k, v);
-  flag(args, '--new', a.onlyNew);
-  return text(py('pega_logs', args));
+  flag(args, '--new', a.onlyNew); flag(args, '--unmask', a.unmask);
+  return text(py('pega_logs', args) + unmaskNote(a.unmask));
 });
 
 // ---------- clipboard (read-only, browser/pega-clipboard.js = CB) ----------
@@ -237,7 +266,7 @@ async function cb(fn, arg) {
   const p = await pegaPage(); await inject(p, 'pega-clipboard.js', 'CB');
   return p.evaluate(([f, a]) => window.CB[f](...a), [fn, arg]);
 }
-const save = (kind, data) => { const f = path.join(CFG.out, `clip-${kind}-${stamp()}-${Math.random().toString(36).slice(2, 6)}.json`); fs.writeFileSync(f, JSON.stringify(data)); return f; };
+const save = (kind, data) => writeRaw(path.join(CFG.out, `clip-${kind}-${stamp()}-${Math.random().toString(36).slice(2, 6)}.json`), data);
 const who = o => `requestor ${o.requestor || '(own pega-diag session)'} | thread ${o.thread || 'STANDARD'}`;
 const reqDesc = 'Requestor ID (tracer_list_requestors). Empty = the own pega-diag browser session. A user who clicks in another browser has another BROWSER requestor';
 const threadDesc = 'Thread, default STANDARD. Constellation portal pages: OpenPortal_<portal>. clipboard_pages lists the threads';
@@ -266,7 +295,7 @@ server.registerTool('clipboard_page', {
   const f = save('page', r);
   const args = ['--dump', f, prop ? '--prop' : '--page', prop || '.'];
   if (unmask) args.push('--unmask');
-  return text(`${who({ requestor, thread })} | ${r.name} | ${r.bytes} bytes | ${r.ms} ms -> ${f}\n\n` + py('pega_clipboard', args));
+  return text(`${who({ requestor, thread })} | ${r.name} | ${r.bytes} bytes | ${r.ms} ms -> ${f}\n\n` + py('pega_clipboard', args) + unmaskNote(unmask));
 });
 
 server.registerTool('clipboard_search', {
@@ -282,7 +311,7 @@ server.registerTool('clipboard_search', {
   const f = save('dump', d);
   const args = ['--dump', f, '--max', String(a.max || 100)];
   flag(args, '--find', a.query); flag(args, '--prop', a.prop); flag(args, '--value', a.value); flag(args, '--where', a.where); flag(args, '--unmask', a.unmask);
-  return text(`${who(a)} | ${d.pages.length} pages, ${d.bytes} bytes, ${d.ms} ms${d.truncated ? ' (page limit reached - narrow with pages/where)' : ''} -> ${f}\n\n` + py('pega_clipboard', args));
+  return text(`${who(a)} | ${d.pages.length} pages, ${d.bytes} bytes, ${d.ms} ms${d.truncated ? ' (page limit reached - narrow with pages/where)' : ''} -> ${f}\n\n` + py('pega_clipboard', args) + unmaskNote(a.unmask));
 });
 
 server.registerTool('clipboard_snapshot', {
@@ -314,22 +343,36 @@ server.registerTool('clipboard_diff', {
   }
   const args = ['--dump', after.file, '--diff', before.file];
   flag(args, '--where', a.where); flag(args, '--ignore', a.ignore === undefined ? 'pzLoadTime$' : a.ignore); flag(args, '--unmask', a.unmask);
-  return text(`DIFF ${before.label} -> ${after.label}\n\n` + py('pega_clipboard', args));
+  return text(`DIFF ${before.label} -> ${after.label}\n\n` + py('pega_clipboard', args) + unmaskNote(a.unmask));
 });
 
 server.registerTool('pega_diag_status', {
-  description: 'Show pega-diag state: browser, Pega tab, tracing, saved files.',
+  description: 'Show pega-diag state: browser, Pega tab, tracing, saved files, and the settings (file ~/.pega-diag/config.json: own mask lists, noUnmask, cleanupOnExit, maxAgeDays). To change a setting, edit that file; it is read at every call.',
   inputSchema: {},
 }, async () => {
   const pages = ctx ? ctx.pages().map(p => p.url()).filter(isPega) : [];
   return text(JSON.stringify({ browser: ctx ? (CFG.cdp ? 'cdp ' + CFG.cdp : 'own profile ' + CFG.profile) : 'not started',
-    pegaTabs: pages, tracing: T.id, events: T.rows.length, lastTrace: T.last, logs: LOGS, snapshots: SNAP.list.map(s => s.label + ' ' + s.file), out: CFG.out }, null, 1));
+    pegaTabs: pages, tracing: T.id, events: T.rows.length, lastTrace: T.last, logs: LOGS, snapshots: SNAP.list.map(s => s.label + ' ' + s.file), out: CFG.out, rawFilesThisSession: FILES.size,
+    settingsFile: configPath(), settings: settings(), oldFilesDeletedAtStart: OLD_DELETED,
+    env: { PEGA_DIAG_MASK: env.PEGA_DIAG_MASK || '', PEGA_DIAG_MASK_PAGES: env.PEGA_DIAG_MASK_PAGES || '', PEGA_DIAG_MASK_VALUES: env.PEGA_DIAG_MASK_VALUES || '',
+      PEGA_DIAG_NO_UNMASK: env.PEGA_DIAG_NO_UNMASK || '', PEGA_DIAG_CLEANUP: env.PEGA_DIAG_CLEANUP || '' },
+    effective: (() => { try { const m = new Masker(); return { unmaskAllowed: !m.noUnmask, cleanupOnExit: cleanupOnExit() }; } catch (e) { return { error: e.message }; } })() }, null, 1));
+});
+
+server.registerTool('pega_diag_cleanup', {
+  description: 'Delete the raw data files of pega-diag (saved traces, logs, clipboard dumps and snapshots). Raw files are NOT masked. Default: files of this session; all=true: every pega-diag file in the data folder.',
+  inputSchema: { all: z.boolean().optional().describe('Delete all pega-diag files in the data folder, also from earlier sessions') },
+}, async ({ all }) => {
+  const n = cleanup(!!all);
+  T.last = null; T.file = null; for (const k of Object.keys(LOGS)) delete LOGS[k]; SNAP.list.length = 0;
+  return text(`DELETED ${n} files in ${CFG.out}${all ? ' (all pega-diag files)' : ' (this session)'}. Saved traces, logs and snapshots are gone; tracing state in memory is kept.`);
 });
 
 // Always detach on exit: an abandoned Tracer session locks the requestor for about an hour.
 async function shutdown() {
   try { if (T.id && ctx) { const p = await pegaPage(); await stopTrace(p); } } catch (e) {}
   try { if (ctx && !CFG.cdp) await ctx.close(); } catch (e) {}
+  if (cleanupOnExit()) cleanup(false);
   process.exit(0);
 }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown); process.stdin.on('close', shutdown);

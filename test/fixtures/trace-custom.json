@@ -1,0 +1,6 @@
+[
+ {"seq": 1, "type": "Data Transform Begin", "rule": "MapPartner", "rs": "AcmeClaims", "status": "Good", "page": "D_PartnerDetails", "thread": "STANDARD", "ms": "",
+  "params": {"Kennwort": "custom-pw-6", "Branch": "visible-branch"}, "primary": {"Name": "custom-name-7", "IBAN2": "DE00123456780000000001"}},
+ {"seq": 2, "type": "Data Transform End", "rule": "MapPartner", "rs": "AcmeClaims", "status": "Good", "page": "pyWorkPage", "thread": "STANDARD", "ms": "3",
+  "params": {"Session.SessionKey": "custom-key-8", "Branch": "visible-branch"}, "primary": {"Status": "visible-status", "Payout": "to DE00123456780000000001 now"}}
+]

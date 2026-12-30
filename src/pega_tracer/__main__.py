@@ -5,6 +5,8 @@ import os
 import sys
 
 from .client import TracerClient
+from pega_mask import Masker
+
 from .parser import Filter, fmt_line, fmt_params, load_rows, parse_events, summarize
 
 
@@ -53,10 +55,23 @@ def main(argv=None):
     ap.add_argument("--no-summary", action="store_true")
     ap.add_argument("--prop", help="Regex on Param.<key> / Primary.<key> / value; prints matching page values per event")
     ap.add_argument("--params", choices=("changed", "full"), help="With --rows from PT.poll(id,{details:true}): print the param page per event")
+    ap.add_argument("--unmask", action="store_true", help="Show secrets in page values and step info (default: ***)")
     ap.add_argument("--count", help="Aggregate: FIELD or FIELD:REGEX (group 1 = key). Fields: type, rule, method, activity, ruleset, step, page, status. E.g. method:^(\\S+)  or  rule")
     a = ap.parse_args(argv)
 
     flt = Filter(a.type, a.rule, a.text, a.status, a.min_ms, a.requestor, not a.show_noise)
+    mk = Masker()
+    unmask = mk.allow_unmask(a.unmask)
+
+    def masked(evs):
+        for ev in evs:
+            if not unmask:
+                for k in ("info", "messages", "raw"):
+                    ev[k] = mk.text(ev.get(k) or "")
+                if "params" in ev:
+                    ev["params"] = mk.page("", ev["params"])
+                    ev["primary"] = mk.page(ev.get("page") or "", ev.get("primary"))
+            yield ev
     events = []
 
     import re
@@ -87,12 +102,12 @@ def main(argv=None):
                             seen.add(r.get("seq"))
                             rows.append(r)
         rows.sort(key=lambda r: r.get("seq") or 0)
-        for ev in load_rows(rows):
+        for ev in masked(load_rows(rows)):
             if flt.match(ev):
                 emit(ev)
     elif a.file:
         with open(a.file, encoding="utf-8") as f:
-            for ev in parse_events(f.read()):
+            for ev in masked(parse_events(f.read())):
                 if flt.match(ev):
                     emit(ev)
     else:

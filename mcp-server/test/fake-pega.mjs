@@ -7,6 +7,7 @@ const LOG = [
   '2026-12-10 10:00:00,100 [http-nio-8080-exec-1] [TABTHREAD1] [  ] [AcmeClaims:01.01.01] (rnal.mgmt.Executable) ERROR  op1 - Synthetic NullPointer in OpenClaim',
   'java.lang.NullPointerException: synthetic',
   '2026-12-10 10:00:01,200 [http-nio-8080-exec-2] [TABTHREAD1] [  ] [AcmeClaims:01.01.01] (ngine.ClassMap) WARN   op1 - Synthetic slow data page D_AcmeCustomer',
+  '2026-12-10 10:00:02,300 [http-nio-8080-exec-3] [TABTHREAD1] [  ] [AcmeClaims:01.01.01] (ect.Connect.REST) ERROR  op1 - Synthetic login failed password=synthPass1 Kennwort=custom-pw-9',
 ].join('\n');
 const ev = (seq, type, rule, extra = '') => `<TraceEventHeader keyname="${rule}" rsname="AcmeClaims"><Sequence>${seq}</Sequence>` +
   `<EventType>${type}</EventType><ThreadName>STANDARD</ThreadName><Elapsed>${seq}</Elapsed>${extra}</TraceEventHeader>`;

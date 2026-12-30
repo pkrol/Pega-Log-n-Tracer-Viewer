@@ -1,0 +1,13 @@
+2026-12-10 09:58:00,001 [http-nio-8080-exec-1] [TABTHREAD1] [  ] [AcmeClaims:01.01.01] (ngine.ClassMap) INFO   op1 - Synthetic start of the claim flow
+2026-12-10 10:00:00,100 [http-nio-8080-exec-1] [TABTHREAD1] [  ] [AcmeClaims:01.01.01] (rnal.mgmt.Executable) ERROR  HABCDEFGHIJKLMNOPQRSTUVWXYZ0123456 op1 - Synthetic NullPointer in OpenClaim 'C-1001' id 0123456789abcdef0123
+java.lang.RuntimeException: wrapper
+	at com.acme.Synthetic.run(Synthetic.java:10)
+Caused by: java.lang.NullPointerException: synthetic | root
+	at com.acme.Synthetic.inner(Synthetic.java:20)
+2026-12-10 10:00:05,200 [http-nio-8080-exec-2] [TABTHREAD1] [  ] [AcmeClaims:01.01.01] (rnal.mgmt.Executable) ERROR  HABCDEFGHIJKLMNOPQRSTUVWXYZ0123456 op1 - Synthetic NullPointer in OpenClaim 'C-1002' id fedcba9876543210fedc
+java.lang.NullPointerException: synthetic again
+2026-12-10 10:00:06,300 [http-nio-8080-exec-2] [TABTHREAD2] [  ] [AcmeClaims:01.01.01] (ngine.ClassMap) WARN   op2 - Synthetic slow data page D_AcmeCustomer took 1234 ms "Zürich"
+2026-12-10 10:01:00,000 [  Batch-3] [  STANDARD] [  ] [AcmePolicy:01.02.01] (ect.Connect.REST) ERROR   - Synthetic REST error HTTP 500 for /policies/99
+2026-12-10 10:01:30,000 [  Batch-3] [  STANDARD] [  ] [AcmePolicy:01.02.01] (ect.Connect.REST) WARN   batchuser - Synthetic retry 2 of 3
+2026-12-10 10:02:00,000 [http-nio-8080-exec-3] [TABTHREAD3] [  ] [] (pega.alerts) ALERT  op3 - PEGA0005 Synthetic query time 2500 ms
+2026-12-10 10:03:00,000 [http-nio-8080-exec-4] [TABTHREAD4] [  ] [AcmeClaims:01.01.01] (ngine.ClassMap) DEBUG  op1|x - Synthetic debug line without user

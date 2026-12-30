@@ -1,7 +1,7 @@
 {
     "name":  "pega-diag-mcp",
     "version":  "0.1.0",
-    "description":  "MCP server: read-only Pega Tracer and logs for AI agents (PegaLogNTracerViewer)",
+    "description":  "MCP server: read-only Pega Tracer, logs and Clipboard for AI agents (PegaLogNTracerViewer). Node.js only.",
     "private":  true,
     "type":  "module",
     "bin":  {
@@ -9,7 +9,7 @@
             },
     "scripts":  {
                     "start":  "node server.mjs",
-                    "test":  "node --test test/server.test.mjs"
+                    "test":  "node --test test/cli.test.mjs test/parity.test.mjs test/server.test.mjs"
                 },
     "dependencies":  {
                          "@modelcontextprotocol/sdk":  "^1.32.2",

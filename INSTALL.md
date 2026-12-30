@@ -7,7 +7,7 @@ Four independent parts. Take only what you need.
 | A. Ruleset (footer icons) - not public yet | everyone on one Pega app | Dev Studio, rights to import and to change the application rule |
 | B. Bookmarklets | one person, no import | a browser with a bookmarks bar |
 | C. AI agent via Playwright MCP (advanced) | Copilot CLI or Claude Code users | Python 3.10+, Playwright MCP, Edge/Chrome |
-| D. MCP server `pega-diag` | any MCP client (Copilot CLI, Claude Code) - nothing to install in Pega | Node 18+, Python 3, Edge/Chrome |
+| D. MCP server `pega-diag` | any MCP client (Copilot CLI, Claude Code) - nothing to install in Pega | Node 20+, Edge/Chrome (no Python) |
 
 Verified on Pega Infinity 25.1. Other versions are not tested yet. The tools use the
 operator's own Tracer, log and Clipboard rights: an operator who cannot open the classic Tracer / Log Viewer /
@@ -48,14 +48,17 @@ Most users want **D** (MCP server). This option is for agents that already drive
    `browser/pega-logs.js` or `browser/pega-clipboard.js` into the Dev Studio tab (`PT`, `LV`, `CB`).
 4. Say, for example: "get ready, trace me", "stop", "what is in the logs?".
 
-Offline analysis without the agent (files you saved or the classic Tracer "Save" XML):
+Offline analysis without the agent (files you saved or the classic Tracer "Save" XML). Node only (after
+`cd mcp-server; npm install`), same options as the Python CLIs in `src/`:
 
 ```
-cd src
-py -m pega_tracer --file C:\path\trace.xml --count ruleset
-py -m pega_tracer --rows ..\tmp\trace.json --status FAIL,WARN --format md
-py -m pega_logs --log C:\path\PegaRULES.log --level "ERROR|WARN" --top 15
+node mcp-server\cli.mjs tracer --file C:\path\trace.xml --count ruleset
+node mcp-server\cli.mjs tracer --rows tmp\trace.json --status FAIL,WARN --format md
+node mcp-server\cli.mjs logs --log C:\path\PegaRULES.log --level "ERROR|WARN" --top 15
+node mcp-server\cli.mjs clipboard --dump tmp\clip.json --find MOCK500
 ```
+
+Python gives the same output: `cd src; py -m pega_tracer ...`, `py -m pega_logs ...`, `py -m pega_clipboard ...`.
 
 ## D. MCP server `pega-diag`
 Tracer, logs and Clipboard as MCP tools for an AI agent (Copilot CLI, Claude Code, any MCP client).
@@ -63,7 +66,7 @@ Tracer, logs and Clipboard as MCP tools for an AI agent (Copilot CLI, Claude Cod
 OAuth client: it opens its own browser window, you log in to Dev Studio once, and the tools run inside that session
 with your own rights (the same requests as the Dev Studio Tracer, Log Viewer and Clipboard).
 
-Needs: Node 18+, Python 3 (`py` on Windows / `python3`; standard library is enough), Edge or Chrome, an operator
+Needs: Node 20+ (no Python - the analysis runs inside the server), Edge or Chrome, an operator
 with Dev Studio access (Tracer, Log Viewer and Clipboard rights). The traced / read requestor must be on the node of
 your session.
 
@@ -89,4 +92,7 @@ BROWSER requestor - to trace or read **your** clicks, pick your requestor by ID 
 
 ## Safety
 Read-only. Tracer attach is without force (no takeover of another Tracer) and always detaches. Traces and logs can
-contain client data: do not commit them, do not send them outside the project.
+contain client data: do not commit them, do not send them outside the project. The MCP server masks secrets in what
+the model sees and can delete its raw files - see README, section "Data protection" (settings file
+`~/.pega-diag/config.json` with your own mask list, or env `PEGA_DIAG_MASK*`,
+`PEGA_DIAG_NO_UNMASK=1`, `PEGA_DIAG_CLEANUP=1`, tool `pega_diag_cleanup`).

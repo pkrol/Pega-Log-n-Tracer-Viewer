@@ -1,0 +1,8 @@
+{
+  "mask": {
+    "keys": ["UserPW", "Kennwort", "SessionKey", "^x-api-auth$"],
+    "pages": ["^D_Partner"],
+    "values": ["[A-Z]{2}\\d{20}"]
+  },
+  "noUnmask": true
+}

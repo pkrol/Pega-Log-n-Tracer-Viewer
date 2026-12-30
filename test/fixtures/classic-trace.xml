@@ -13,7 +13,7 @@
 <TraceEvent sequence="3" eventType="Step End" elapsed="12" name="OpenClaim" inskey="RULE-OBJ-ACTIVITY ACME-CLAIMS-WORK OPENCLAIM" keyname="OpenClaim" rsname="AcmeClaims" rsvers="01-01-01" stepMethod="Property-Set" step="1" stepStatus="FAIL">
  <Sequence>3</Sequence><EventType>Step End</EventType><StepNumber>1</StepNumber><StepMethod>Property-Set</StepMethod><mStepStatus>FAIL</mStepStatus><mStepStatusInfo>Synthetic failure for tests</mStepStatusInfo><Elapsed>12</Elapsed>
  <PrimaryPageName>pyWorkPage</PrimaryPageName><PrimaryPageClass>ACME-Claims-Work</PrimaryPageClass><ThreadName>STANDARD</ThreadName>
- <PrimaryPageContent><pagedata><pxObjClass>ACME-Claims-Work</pxObjClass><Status>Open</Status></pagedata></PrimaryPageContent>
+ <PrimaryPageContent><pagedata><pxObjClass>ACME-Claims-Work</pxObjClass><Status>Open</Status><Betrefföffentlich>ja</Betrefföffentlich></pagedata></PrimaryPageContent>
 </TraceEvent>
 <TraceEvent sequence="4" eventType="Activity End" elapsed="15" name="OpenClaim" inskey="RULE-OBJ-ACTIVITY ACME-CLAIMS-WORK OPENCLAIM" keyname="OpenClaim" rsname="AcmeClaims" rsvers="01-01-01" stepMethod="" step="" stepStatus="FAIL">
  <Sequence>4</Sequence><EventType>Activity End</EventType><mStepStatus>FAIL</mStepStatus><Elapsed>15</Elapsed>

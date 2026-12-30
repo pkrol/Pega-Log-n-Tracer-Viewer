@@ -2,9 +2,10 @@
 import json
 import re
 
+from pega_mask import Masker
+
 MAX_VALUE = 400
-SECRET_KEY = re.compile(r"(?i)(passw|pwd|secret|credential|apikey|api_key|privatekey|authorization|cookie|token$)")
-SECRET_PAGES = re.compile(r"^(AccessTokenPage|D_pzSSOAttributes)$")
+M = Masker()  # reset by the CLI main (reads PEGA_DIAG_MASK* env)
 NOISE_PAGE = re.compile(r"^D_ThreadList$")
 NOISE_PATH = re.compile(r"^pxClientExchange$")
 
@@ -44,11 +45,7 @@ def flatten(obj, prefix=""):
 
 
 def mask(page, path, value):
-    if not value:
-        return value
-    if SECRET_PAGES.match(page.get("name") or "") or SECRET_KEY.search(re.sub(r"\(\d+\)$", "", path.rsplit(".", 1)[-1])):
-        return "***"
-    return value
+    return M.prop(page.get("name"), path, value)
 
 
 def lines(page, unmask=False):

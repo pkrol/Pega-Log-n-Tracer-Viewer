@@ -19,11 +19,11 @@ All install options: [INSTALL.md](INSTALL.md).
 | **Tracer Lens** (`prototype/pega-tracer-lens.js`) | people, no LLM | bookmarklet `prototype/pega-tracer-lens-bookmarklet.html`, or paste the .js in the console; offline demo `prototype/tracer-lens-demo.html` |
 | `PT` remote tracer (`browser/remote-tracer.js`) | AI agent via Playwright | `browser_run_code_unsafe filename=browser\remote-tracer.js`, then `PT.list / attach / poll / detach` |
 | `LV` log helper (`browser/pega-logs.js`) | AI agent via Playwright | same, then `LV.get('PEGA')` |
-| `pega_tracer` CLI (`src/`) | AI agent / scripts | `cd src; py -m pega_tracer --rows ..\tmp\trace.json [--status FAIL,WARN] [--format md]` |
-| `pega_logs` CLI (`src/`) | AI agent / scripts | `cd src; py -m pega_logs --log ..\tmp\pega.log --level "ERROR\|WARN" --top 15` (`--new`, `--by app`) |
+| `pega_tracer` CLI | AI agent / scripts | `node mcp-server\cli.mjs tracer --rows tmp\trace.json [--status FAIL,WARN] [--format md]` (same in Python: `cd src; py -m pega_tracer ...`) |
+| `pega_logs` CLI | AI agent / scripts | `node mcp-server\cli.mjs logs --log tmp\pega.log --level "ERROR\|WARN" --top 15` (`--new`, `--by app`; Python: `py -m pega_logs`) |
 | **Clipboard Lens** (`browser/pega-clipboard-lens-bundle.js`) | people, no LLM | bookmarklet `browser/pega-clipboard-lens-bookmarklet.html`, or paste the bundle in the console of a Dev Studio tab |
 | `CB` clipboard reader (`browser/pega-clipboard.js`) | AI agent via Playwright | `browser_run_code_unsafe` → `page.addScriptTag({path})`, then `CB.pages / page / dump / threads / requestors` |
-| `pega_clipboard` CLI (`src/`) | AI agent / scripts | `cd src; py -m pega_clipboard --dump ..\tmp\clip.json --find MOCK500` (`--page`, `--pages`, `--prop`, `--value`, `--diff OLD`) |
+| `pega_clipboard` CLI | AI agent / scripts | `node mcp-server\cli.mjs clipboard --dump tmp\clip.json --find MOCK500` (`--page`, `--pages`, `--prop`, `--value`, `--diff OLD`; Python: `py -m pega_clipboard`) |
 | `pega-diag` MCP server (`mcp-server/`) | AI agent | Tracer, logs and Clipboard as MCP tools, see `mcp-server/README.md` |
 
 **Dev Studio icons (ruleset `PegaLogNTracerViewer`, not public yet - a Pega component is in progress)**: "Tracer Lens" and "Log Viewer" in the Dev Studio footer, next
@@ -85,7 +85,7 @@ The Pega Tracer as a readable, collapsible call tree.
 - **Pop-out** `⧉`: moves the Lens to a separate browser window (for example a second monitor). Live keeps working, also after a Dev Studio reload. Closing the popup detaches.
 - **Dock** `⇲`: returns to the window in Dev Studio and closes the popup. The Lens starts a fresh trace.
 - **Save:** downloads the trace as JSON.
-- **Open…:** loads such a JSON or a classic Tracer "Save" XML (25 MB in 2.2 s). `py -m pega_tracer --file trace.xml` reads the same XML.
+- **Open…:** loads such a JSON or a classic Tracer "Save" XML (25 MB in 2.2 s). `node mcp-server\cli.mjs tracer --file trace.xml` reads the same XML.
 
 ### Clipboard Lens
 Search the clipboard instead of clicking through it.
@@ -140,7 +140,7 @@ requestor, last N min) → search (text / regex / case / NOT) → views lines / 
 
 ### AI agent (MCP server `pega-diag`)
 No skill or extra prompt needed: each MCP tool describes when and how to use it.
-The agent uses the `pega-diag` MCP tools (or `PT` / `LV` through the Playwright MCP) in the logged-in browser tab and the Python CLIs on the saved files. Only the small
+The agent uses the `pega-diag` MCP tools (or `PT` / `LV` through the Playwright MCP) in the logged-in browser tab and the analysis CLIs on the saved files. Only the small
 CLI output goes to the model, never the whole log or trace. The Pega Infinity MCP only **runs** rules
 (`run-data-page`, `create-case`, …); it does not trace.
 
@@ -150,9 +150,9 @@ CLI output goes to the model, never the whole log or trace. The Pega Infinity MC
 | … "with values" | same, plus page / parameter values (live `getEvent`). **Only on request** - default is without values. |
 | "trace operator X" / "requestor ID …" | traces that operator / requestor instead of you (needs Remote Tracer rights, same node) |
 | "stop" / "done" | stops the stream, detaches, saves `tmp/trace.json` (or `chunk-*.json`), summarises: call chain, errors, slowest steps, counts |
-| more questions on the same trace | new `py -m pega_tracer` query on the saved file (< 1 s), no new clicking: "how many times did D_X run", "only FAIL", "what set .Status" (needs values), "10 slowest steps" |
+| more questions on the same trace | new `tracer_query` / `pega_tracer` query on the saved file (< 1 s), no new clicking: "how many times did D_X run", "only FAIL", "what set .Status" (needs values), "10 slowest steps" |
 | "trace D_X through the MCP" | attaches to the MCP `APP` requestors (pool - all recently active), runs the rule via MCP, polls, detaches, counts |
-| "what is in the logs?", "errors of my app" | `LV.get` whole log to file → `py -m pega_logs` groups by signature + root cause, platform noise separated |
+| "what is in the logs?", "errors of my app" | `LV.get` whole log to file → `pega_logs` groups by signature + root cause, platform noise separated |
 | "get ready for logs" … "stop" | fetch before and after, `--new` = only entries from that period |
 | "refresh the logs" | new fetch; the old file is replaced |
 
@@ -190,14 +190,19 @@ Tracer / log rights.
 ## Tests (offline, no Pega needed)
 `npm install` once, then `npm test` (Playwright, installed Edge; `PW_CHANNEL=chrome` for Chrome) and
 `npm run test:py` (Python parser). Run `py prototype\build.py` first - the tests use the built files.
+MCP server and the Node CLIs: `cd mcp-server; npm test` (unit tests, parity with the Python CLIs - skipped without
+Python - and an end-to-end run against a fake Pega).
 
 | File | Checks |
 |---|---|
 | `test/e2e/lens-demo.spec.js` | synthetic demo only, tree per dataset, FAIL + Problems only, parameter / primary page, Save → Open JSON, Open classic XML + ruleset suggestion, My rulesets remembered |
 | `test/e2e/footer-and-logviewer.spec.js` | mocked Dev Studio: footer icons, Lens full height also after reopen (150 px regression), Log Viewer load + text filter |
 | `test/test_parser.py` | classic Tracer XML: order, FAIL info, params / primary page, CLI `--status` |
+| `mcp-server/test/cli.test.mjs` | Node CLIs: same cases as `test/test_*.py` + logs (grouping, root cause, `--by`, `--count`) |
+| `mcp-server/test/parity.test.mjs` | 35 argument sets: Node output == Python output, byte for byte |
+| `mcp-server/test/server.test.mjs` | MCP over stdio against `fake-pega.mjs`: open, trace, logs, clipboard, diff |
 
-Fixtures are synthetic (`test/fixtures/classic-trace.xml`). Live Tracer / logs on a lab are tested manually.
+Fixtures are synthetic (`test/fixtures/`: classic Tracer XML, trace rows, PegaRULES log). Live Tracer / logs on a lab are tested manually.
 
 ## Layout
 
@@ -207,10 +212,58 @@ Fixtures are synthetic (`test/fixtures/classic-trace.xml`). Live Tracer / logs o
 | `prototype/` | Tracer Lens: template, loader, build, demo, screenshots `shot-*.png` |
 | `pega/` | `plntv-launcher.js` - Dev Studio footer launcher (appended to the `pyPegaSilverlight.js` override) |
 | `dist/` | Pega product zip - git-ignored |
-| `src/` | Python CLIs `pega_tracer`, `pega_logs` |
+| `src/` | Python CLIs `pega_tracer` (also live mode `--cdp`), `pega_logs`, `pega_clipboard` |
+| `mcp-server/` | MCP server `pega-diag`; `lib/` = Node port of the three CLIs (used in-process), `cli.mjs` = command line |
 | `references/` | `tracer-protocol.md` (Tracer HTTP protocol, collision findings), `logs-access.md` |
 | `ROADMAP.md` | all features: done, next, ideas, risks |
 | `tmp/` | raw traces and logs from the lab - git-ignored |
+
+## Data protection
+What the AI model sees (MCP server `pega-diag` and the CLIs `pega_tracer`, `pega_logs`, `pega_clipboard`):
+
+- **Masked by default** (shown as `***`):
+  - values of keys like `password`, `pwd`, `secret`, `credential`, `apikey`, `privatekey`, `authorization`, `cookie`, `...token`;
+  - all values of the pages `AccessTokenPage` and `D_pzSSOAttributes`;
+  - in free text (log messages, stack traces, Tracer step info): `key=value`, `key: value`, `"key":"value"`,
+    `<Key>value</Key>` with such keys, `Bearer ...`, `Basic ...` and JWTs (`eyJ...`).
+  - Where: clipboard values, Tracer parameter and primary page values, log lines. Searches (`--text`, `--find`) run on
+    the masked data, so a secret is not found by its value.
+- **Your own mask list: settings file `~/.pega-diag/config.json`** (Windows: `C:\Users\<you>\.pega-diag\config.json`;
+  other path: env `PEGA_DIAG_CONFIG`). The MCP server creates it empty at the first start; the server and the CLIs
+  read it at every call, so a change works without a restart. Each entry is a case-insensitive regex; a plain word
+  matches anywhere in the name (`^Name$` = exact name). Your client's own names are not in the defaults - add them:
+
+  ```json
+  {
+    "mask": {
+      "keys":   ["UserPW", "Kennwort", "SessionKey", "^x-api-auth$", "^(IBAN|BirthDate|TaxID)$"],
+      "pages":  ["^D_Partner"],
+      "values": ["[A-Z]{2}\\d{20}", "\\S+@\\S+"]
+    },
+    "noUnmask": true,
+    "cleanupOnExit": false,
+    "maxAgeDays": 7
+  }
+  ```
+
+  | Setting | Env (added to the file) | Does |
+  |---|---|---|
+  | `mask.keys` | `PEGA_DIAG_MASK` | masks the values of these property / key names (page values, `key=value` in logs, `<Key>` in XML) |
+  | `mask.pages` | `PEGA_DIAG_MASK_PAGES` | masks all values of these pages |
+  | `mask.values` | `PEGA_DIAG_MASK_VALUES` | masks each match in any value or text, e.g. IBAN or e-mail |
+  | `noUnmask: true` | `PEGA_DIAG_NO_UNMASK=1` | switches off `unmask` / `--unmask` completely (the tool says that it ignored it) |
+  | `cleanupOnExit: true` | `PEGA_DIAG_CLEANUP=1` | deletes the raw files of the session when the MCP server stops |
+  | `maxAgeDays: N` | – | at server start deletes raw files older than N days (0 = keep) |
+
+  A broken settings file (invalid JSON) stops the analysis with an error, so a mask list is never ignored silently.
+  `pega_diag_status` shows the file path and the settings in use.
+
+- **Raw files are NOT masked.** The server saves full traces, logs and clipboard dumps to `~/.pega-diag/data`
+  (`PEGA_DIAG_OUT`) so that it can answer new questions without a new click. They stay on your disk only.
+  Delete them with the tool `pega_diag_cleanup` (this session, or `all`), on exit (`cleanupOnExit`) or by age
+  (`maxAgeDays`). For a team rollout, agree who may read this folder (shared PCs, backups, cloud sync) and set `maxAgeDays`.
+- The in-browser viewers (Log Viewer, Tracer Lens, Clipboard Lens) show the data unmasked to the logged-in user
+  (same as the classic Pega tools); only the Clipboard Lens masks secrets by default.
 
 ## Safety
 - Read-only. The tools do not change rules, settings, log levels or Tracer settings of other users.
@@ -223,7 +276,8 @@ Fixtures are synthetic (`test/fixtures/classic-trace.xml`). Live Tracer / logs o
 Install for colleagues (ruleset, bookmarklets, AI skill): [INSTALL.md](INSTALL.md).
 
 ## MCP server `pega-diag`
-Tracer and logs as MCP tools for any AI agent (`tracer_*`, `logs_*`), read-only, always detach. See [mcp-server/README.md](mcp-server/README.md).
+Tracer, logs and Clipboard as MCP tools for any AI agent (`tracer_*`, `logs_*`, `clipboard_*`), read-only, always detach,
+secrets masked (see [Data protection](#data-protection)). Node.js only. See [mcp-server/README.md](mcp-server/README.md).
 
 ## License
 MIT, see [LICENSE](LICENSE). Not an official Pega product; not supported by Pegasystems.

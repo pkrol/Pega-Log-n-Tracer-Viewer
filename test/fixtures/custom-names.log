@@ -1,0 +1,4 @@
+2026-12-10 12:00:00,000 [http-nio-8080-exec-6] [TABTHREAD6] [  ] [AcmeClaims:01.01.01] (ect.Connect.REST) ERROR  op1 - Synthetic partner call failed UserPW=custom-pw-1 Kennwort: custom-pw-2 mode=visible-mode
+x-api-auth: custom-key-3
+<Login><SessionKey>custom-key-4</SessionKey><Branch>visible-branch</Branch></Login>
+2026-12-10 12:00:01,000 [http-nio-8080-exec-6] [TABTHREAD6] [  ] [AcmeClaims:01.01.01] (ect.Connect.REST) WARN   op1 - Synthetic payout to DE00123456780000000001 {"userPw":"custom-pw-5","city":"visible-city"}

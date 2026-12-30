@@ -7,6 +7,8 @@ import re
 import sys
 from datetime import datetime, timedelta
 
+from pega_mask import Masker
+
 from .parser import by_report, count_table, fmt, match, parse, summarize
 
 STATE_NAME = ".pega_logs_state.json"  # kept next to the first --log file, never inside the skill
@@ -46,6 +48,7 @@ def main(argv=None):
     ap.add_argument("--stack", type=int, default=0, help="Stack trace lines per printed entry")
     ap.add_argument("--top", type=int, default=20)
     ap.add_argument("--format", choices=("md", "json"), default="md")
+    ap.add_argument("--unmask", action="store_true", help="Show secrets in messages and stack traces (default: ***)")
     a = ap.parse_args(argv)
 
     entries, ltype, first = [], "file", None
@@ -59,6 +62,11 @@ def main(argv=None):
                 ltype, raw = d.get("type", ltype), d.get("text", "")
             entries += parse(raw)
     entries.sort(key=lambda e: e["ts"])
+    mk = Masker()
+    if not mk.allow_unmask(a.unmask):
+        for e in entries:
+            e["msg"] = mk.text(e["msg"])
+            e["extra"] = [mk.text(x) for x in e["extra"]]
 
     rx = lambda s: re.compile(s, re.I) if s else None
     flt = dict(level=rx(a.level), cat=rx(a.cat), text=rx(a.text), user=rx(a.user), app=rx(a.app),

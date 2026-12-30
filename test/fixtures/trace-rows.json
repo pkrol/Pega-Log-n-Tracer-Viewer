@@ -1,0 +1,16 @@
+[
+ {"seq": 3, "type": "Data Transform Begin", "rule": "SetDefaults", "rs": "AcmeClaims", "step": "", "method": "", "status": "", "info": "", "page": "pyWorkPage", "thread": "STANDARD", "ms": "",
+  "params": {"pxObjClass": "Code-Pega-Parameter", "ClaimID": "C-1001", "Mode": "new"}, "primary": {"Status": "New", "City": "Zürich"}},
+ {"seq": 1, "type": "Activity Begin", "rule": "OpenClaim", "rs": "AcmeClaims", "step": "", "method": "", "status": "Good", "info": "", "page": "pyWorkPage", "thread": "STANDARD", "ms": "",
+  "params": {"pxObjClass": "Code-Pega-Parameter", "ClaimID": "C-1001"}},
+ {"seq": 2, "type": "Step Begin", "rule": "OpenClaim", "rs": "AcmeClaims", "step": "1", "method": "Call SetDefaults", "status": "Good", "info": "", "page": "pyWorkPage", "thread": "STANDARD", "ms": ""},
+ {"seq": 4, "type": "Data Transform End", "rule": "SetDefaults", "rs": "AcmeClaims", "step": "", "method": "", "status": "Good", "info": "", "page": "pyWorkPage", "thread": "STANDARD", "ms": "5",
+  "params": {"pxObjClass": "Code-Pega-Parameter", "ClaimID": "C-1001", "Mode": "done"}, "primary": {"Status": "Open", "City": "Zürich"}},
+ {"seq": 5, "type": "Data Pages", "rule": "D_AcmeCustomer", "rs": "AcmeData", "step": "", "method": "Load", "status": "Good", "info": "", "page": "D_AcmeCustomer", "thread": "STANDARD", "ms": "10"},
+ {"seq": 6, "type": "Connect REST", "rule": "GetPolicy", "rs": "AcmeData", "step": "", "method": "", "status": "FAIL", "info": "HTTP 500 synthetic", "page": "", "thread": "STANDARD", "ms": "250"},
+ {"seq": 7, "type": "Step End", "rule": "OpenClaim", "rs": "AcmeClaims", "step": "1", "method": "Call SetDefaults", "status": "Good", "info": "", "page": "pyWorkPage", "thread": "STANDARD", "ms": "5"},
+ {"seq": 8, "type": "Step End", "rule": "OpenClaim", "rs": "AcmeClaims", "step": "2", "method": "Property-Set", "status": "WARN", "info": "Synthetic warning", "page": "pyWorkPage", "thread": "STANDARD", "ms": "5"},
+ {"seq": 9, "type": "Activity End", "rule": "OpenClaim", "rs": "AcmeClaims", "step": "", "method": "", "status": "Good", "info": "", "page": "pyWorkPage", "thread": "STANDARD", "ms": "265"},
+ {"seq": 10, "type": "Activity Begin", "rule": "TraceInternal", "rs": "Pega-RULES", "step": "", "method": "", "status": "Good", "info": "", "page": "", "thread": "Tracer", "ms": "1"},
+ {"seq": 2, "type": "Step Begin", "rule": "Duplicate", "rs": "AcmeClaims", "thread": "STANDARD"}
+]

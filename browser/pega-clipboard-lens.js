@@ -3,10 +3,13 @@
 // One search box over ALL pages of a requestor (page names, property paths, values), page list per group
 // (user, data pages thread / requestor / node, system), page view as "path = value", Snapshot + Diff.
 // Secrets (password / token / secret keys, AccessTokenPage, D_pzSSOAttributes) are masked unless "unmask" is on.
-(function cblMain() {
+(function cblMain(POP, ST) {
+  // POP = running in the pop-out window (same-origin about:blank opened by the Pega tab): it uses opener.CB, so all
+  // requests still run in the Pega session. ST = state carried over by pop-out / dock (JSON: controls, pages, snapshot).
+  if (POP && !window.CB) { try { window.CB = opener.CB; } catch (e) { /* opener closed */ } }
   if (!window.CB) { alert('Clipboard Lens: CB (pega-clipboard.js) is not loaded'); return; }
   const old = document.getElementById('cbl-root');
-  if (old) { old.style.display = 'flex'; return 'Clipboard Lens shown'; }
+  if (old && !POP) { old.style.display = 'flex'; return 'Clipboard Lens shown'; }
 
   const SECRET_KEY = /(passw|pwd|secret|credential|apikey|api_key|privatekey|authorization|cookie|token$)/i;
   const SECRET_PAGE = /^(AccessTokenPage|D_pzSSOAttributes)$/;
@@ -34,6 +37,8 @@
 #cbl-head span{flex:1}#cbl-head button{background:none;border:0;color:#ccc;cursor:pointer;font-size:14px;padding:0 4px}#cbl-head button:hover{color:#fff}
 #cbl-root.cbl-min{height:auto!important;width:320px!important;resize:none}#cbl-root.cbl-min>:not(#cbl-head):not(style){display:none!important}
 #cbl-root.cbl-max{top:0!important;left:0!important;width:100vw!important;height:100vh!important;border-radius:0}
+#cbl-root.cbl-pop{top:0!important;left:0!important;width:100vw!important;height:100vh!important;border:0;border-radius:0;resize:none}
+#cbl-root.cbl-pop #cbl-head{cursor:default}#cbl-root:not(.cbl-pop) #cbl-dock,#cbl-root.cbl-pop #cbl-pop,#cbl-root.cbl-pop #cbl-minb,#cbl-root.cbl-pop #cbl-maxb{display:none}
 .cbl-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:5px 8px;background:#1d2430;border-bottom:1px solid #3a4556}
 .cbl-bar input,.cbl-bar select,.cbl-bar button{background:#0f1319;color:#d7dee8;border:1px solid #3a4556;border-radius:4px;padding:3px 6px}
 .cbl-bar button{cursor:pointer}.cbl-bar button:hover{background:#2a3446}.cbl-bar button.cbl-pri{background:#1f6f54;border-color:#2fa37a}
@@ -55,7 +60,7 @@ mark{background:#ffe066;color:#000;border-radius:2px}
   const root = document.createElement('div');
   root.id = 'cbl-root';
   root.innerHTML = `<style>${css}</style>
-<div id="cbl-head"><span>Clipboard Lens</span><button id="cbl-minb" title="Minimize / restore">_</button><button id="cbl-maxb" title="Maximize / restore">▢</button><button id="cbl-x" title="Close (reopen with the bookmarklet / footer icon)">✕</button></div>
+<div id="cbl-head"><span>Clipboard Lens</span><button id="cbl-dock" title="Dock: back into the Pega window">?</button><button id="cbl-pop" title="Open in a separate browser window (e.g. a second monitor)">?</button><button id="cbl-minb" title="Minimize / restore">_</button><button id="cbl-maxb" title="Maximize / restore">▢</button><button id="cbl-x" title="Close (reopen with the bookmarklet / footer icon)">✕</button></div>
 <div class="cbl-bar">
  <select id="cbl-req" title="Requestor: own session or another user / browser on this node"><option value="">(own session)</option></select>
  <button id="cbl-rr" title="Refresh the requestor list and the thread list (e.g. after you opened a portal)">↻</button>
@@ -85,15 +90,30 @@ mark{background:#ffe066;color:#000;border-radius:2px}
   for (const t of ['keydown', 'keyup', 'keypress', 'input', 'change', 'click', 'dblclick', 'mousedown', 'mouseup', 'focusin', 'focusout', 'paste', 'copy', 'submit'])
     root.addEventListener(t, e => e.stopPropagation());
 
-  // window: drag, minimize, maximize, close
+  // window: drag, minimize, maximize, close, pop-out, dock
+  if (POP) { root.classList.add('cbl-pop'); document.title = 'Clipboard Lens'; }
   (() => {
-    const h = $('cbl-head'); let dx = 0, dy = 0, drag = false;
-    h.addEventListener('mousedown', e => { if (e.target.tagName === 'BUTTON' || root.classList.contains('cbl-max')) return; drag = true; dx = e.clientX - root.offsetLeft; dy = e.clientY - root.offsetTop; e.preventDefault(); });
-    document.addEventListener('mousemove', e => { if (drag) { root.style.left = Math.max(0, e.clientX - dx) + 'px'; root.style.top = Math.max(0, e.clientY - dy) + 'px'; } });
-    document.addEventListener('mouseup', () => { drag = false; });
+    // Pointer capture on the title bar: the drag always ends on release, also when the release is not seen by the
+    // page (the root stops mouseup propagation for Pega; macOS trackpads, release outside the browser window).
+    const h = $('cbl-head'); let drag = null;
+    const end = () => { if (!drag) return; try { h.releasePointerCapture(drag.id); } catch (e) { /* already released */ } drag = null; };
+    h.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button') || POP || root.classList.contains('cbl-max')) return;
+      drag = { id: e.pointerId, x: e.clientX - root.offsetLeft, y: e.clientY - root.offsetTop };
+      try { h.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ }
+      e.preventDefault();
+    });
+    h.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (!(e.buttons & 1)) { end(); return; }
+      root.style.left = Math.min(Math.max(0, e.clientX - drag.x), Math.max(0, innerWidth - 120)) + 'px';
+      root.style.top = Math.min(Math.max(0, e.clientY - drag.y), Math.max(0, innerHeight - 30)) + 'px';
+    });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) h.addEventListener(t, end);
+    window.addEventListener('blur', end);
     $('cbl-minb').onclick = () => root.classList.toggle('cbl-min');
     $('cbl-maxb').onclick = () => root.classList.toggle('cbl-max');
-    $('cbl-x').onclick = () => root.remove();
+    $('cbl-x').onclick = () => (POP ? window.close() : root.remove());
   })();
 
   const status = (a, b, c) => { if (a != null) $('cbl-s1').textContent = a; if (b != null) $('cbl-s2').textContent = b; if (c != null) $('cbl-s3').textContent = c; };
@@ -239,6 +259,49 @@ mark{background:#ffe066;color:#000;border-radius:2px}
   });
   $('cbl-q').addEventListener('keydown', e => { if (e.key === 'Enter' && !S.dump) busy('loading pages', load); });
 
-  busy('requestors', async () => { await loadRequestors(); await loadThreads(); status('not loaded - press Load', '', ''); });
+  // ---------- pop-out / dock: same function in the other window, state as JSON (no objects across windows) ----------
+  const self = () => '(' + cblMain.toString() + ')';
+  const state = () => JSON.stringify({ ctl: [...root.querySelectorAll('.cbl-bar input, .cbl-bar select')].map(e => (e.type === 'checkbox' ? e.checked : e.value)),
+    dump: S.dump, snap: S.snap, cur: S.cur ? S.cur.page : null }, (k, v) => (k === '_lines' ? undefined : v));
+  $('cbl-pop').onclick = () => {
+    const w = window.open('', 'PegaClipboardLens', 'popup,width=' + Math.round(screen.availWidth * 0.85) + ',height=' + Math.round(screen.availHeight * 0.85));
+    if (!w) { alert('Popup blocked - allow popups for this site.'); return; }
+    window.__CBL_ST = state();
+    const src = (self() + '(true, opener.__CBL_ST);').replace(/<\/script/gi, '<\\/script');
+    w.document.open();
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Clipboard Lens</title></head><body style="margin:0;background:#14181f"><script>' + src + '<\/script></body></html>');
+    w.document.close(); w.focus();
+    root.remove();
+  };
+  $('cbl-dock').onclick = () => {
+    if (!opener || opener.closed) { alert('The Pega tab is closed - open the Clipboard Lens from Pega again.'); return; }
+    opener.__CBL_ST = state();
+    const sc = opener.document.createElement('script');
+    sc.textContent = self() + '(false, window.__CBL_ST);';
+    opener.document.head.appendChild(sc); sc.remove(); opener.focus(); window.close();
+  };
+  let restored = false;
+  if (typeof ST === 'string') {
+    try {
+      const st = JSON.parse(ST);
+      try { (POP ? opener : window).__CBL_ST = null; } catch (e) { /* opener closed */ }
+      root.querySelectorAll('.cbl-bar input, .cbl-bar select').forEach((e, i) => {
+        const v = st.ctl[i];
+        if (v === undefined) return;
+        if (e.type === 'checkbox') e.checked = v;
+        else if (e.tagName === 'SELECT' && v && ![...e.options].some(o => o.value === v)) e.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(v)}</option>`);
+        if (e.type !== 'checkbox') e.value = v;
+      });
+      S.dump = st.dump; S.snap = st.snap;
+      S.cur = S.dump && st.cur ? S.dump.pages.find(p => p.page === st.cur) || null : null;
+      restored = !!S.dump;
+      render();
+    } catch (e) { status('could not restore the state: ' + e.message, '', ''); }
+  }
+  busy('requestors', async () => {
+    await loadRequestors(); await loadThreads();
+    if (restored) status(`${S.dump.pages.length} pages (loaded ${new Date(S.dump.at).toLocaleTimeString()})`, `${S.dump.requestor} / ${S.dump.thread}`, S.snap ? 'snapshot kept' : '');
+    else status('not loaded - press Load', '', '');
+  });
   return 'Clipboard Lens opened';
 })();

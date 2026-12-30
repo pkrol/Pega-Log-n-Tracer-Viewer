@@ -107,6 +107,45 @@ test('Clipboard Lens: load, search a value in a parameterized data page, secrets
   await expect(L.locator('#cbl-main')).toContainText('pyWorkPage .pyStatusWork: Open → Resolved-Completed');
 });
 
+test('Clipboard Lens: title bar drag ends on release - the window does not follow the mouse afterwards', async ({ page }) => {
+  await footer(page, 'Clipboard Lens').click();
+  const L = page.locator('#cbl-root');
+  await expect(L.locator('#cbl-req')).toContainText('op2');
+  const b0 = await L.boundingBox();
+  await page.mouse.move(b0.x + 40, b0.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(b0.x + 140, b0.y + 88, { steps: 5 });
+  await page.mouse.up();
+  const b1 = await L.boundingBox();
+  expect(Math.round(b1.x - b0.x)).toBe(100);
+  expect(Math.round(b1.y - b0.y)).toBe(80);
+  await page.mouse.move(b0.x + 400, b0.y + 300, { steps: 5 });
+  expect(await L.boundingBox()).toEqual(b1);
+});
+
+test('Clipboard Lens: pop-out keeps the loaded pages and the search, dock brings the window back', async ({ page, context }) => {
+  STATUS = 'Open';
+  await footer(page, 'Clipboard Lens').click();
+  const L = page.locator('#cbl-root');
+  await expect(L.locator('#cbl-req')).toContainText('op2');
+  await expect(L.locator('#cbl-dock')).toBeHidden();
+  await L.locator('#cbl-load').click();
+  await expect(L.locator('#cbl-s1')).toContainText('4 pages');
+  await L.locator('#cbl-q').fill('MOCK500');
+  const [pop] = await Promise.all([context.waitForEvent('page'), L.locator('#cbl-pop').click()]);
+  pop.on('pageerror', e => errors.push('popup: ' + e.message));
+  await expect(page.locator('#cbl-root')).toHaveCount(0);
+  const P = pop.locator('#cbl-root');
+  await expect(P.locator('#cbl-q')).toHaveValue('MOCK500');
+  await expect(P.locator('#cbl-main')).toContainText('.Orders(2).No = MOCK500');
+  await expect(P.locator('#cbl-pop')).toBeHidden();
+  await P.locator('#cbl-load').click();
+  await expect(P.locator('#cbl-s1')).toContainText('4 pages ·');
+  await Promise.all([pop.waitForEvent('close'), P.locator('#cbl-dock').click()]);
+  await expect(L.locator('#cbl-q')).toHaveValue('MOCK500');
+  await expect(L.locator('#cbl-main')).toContainText('.Orders(2).No = MOCK500');
+});
+
 test('Tracer Lens opens full height, also when reopened after hide (150 px regression)', async ({ page }) => {
   await footer(page, 'Tracer Lens').click();
   const frame = page.locator('#ptl-root iframe');

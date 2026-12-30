@@ -95,6 +95,8 @@ Search the clipboard instead of clicking through it.
 2. Click **Load** (about 3 s for 100 pages).
 3. Type in one search box over **all** pages: page names, property paths and values.
 4. Click a hit to open the page with the line marked. In a page, click a line to copy `page.path`.
+5. Window: drag by the title bar, `⧉` pop-out to a separate browser window (keeps the loaded pages, search and
+   snapshot), `⇲` dock back into the Pega tab, `_` minimize, `▢` maximize.
 
 **Search options**
 - Text or regex.

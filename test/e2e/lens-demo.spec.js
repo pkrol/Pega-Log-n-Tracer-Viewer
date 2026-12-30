@@ -73,3 +73,21 @@ test('My rulesets typed by the user is remembered after reload', async ({ page }
   await page.reload();
   await expect(page.locator('#mine')).toHaveValue('^MyApp|_Branch_');
 });
+test('no own code in the trace: hint, clear platform button, Expand all shows platform calls', async ({ page }) => {
+  await page.locator('#mine').fill('NoSuchRuleset'); await page.locator('#mine').press('Tab');
+  const hint = page.locator('#tree .hint');
+  await expect(hint).toContainText('No steps from My rulesets');
+  await expect(page.locator('#tree .stub').first()).toContainText(/Show \d+ platform call/);
+  await page.locator('#exp').click();
+  await expect(page.locator('#tree .stub')).toHaveCount(0);
+  await expect(page.locator('#tree .n').first()).toBeVisible();
+  await page.locator('#col').click();
+  await expect(page.locator('#tree .stub').first()).toBeVisible();
+  await hint.getByText('Show all calls').click();
+  await expect(page.locator('#tree .stub')).toHaveCount(0);
+  await page.locator('#col').click();
+  await page.locator('#tree .hint').getByText('Use the rulesets of this trace').click();
+  await expect(page.locator('#tree .hint')).toHaveCount(0);
+  await expect(page.locator('#tree .n.mine').first()).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem('ptl.mine'));
+});
